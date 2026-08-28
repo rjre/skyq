@@ -122,11 +122,19 @@
 
       <div class="recordings-toolbar">
         <input type="search" id="recordings-search" placeholder="Search recordings&hellip;" />
-        <div class="filter-tabs" role="tablist" aria-label="Filter recordings">
-          <button class="filter-tab is-active" data-status="all" type="button">All</button>
-          <button class="filter-tab" data-status="RECORDED" type="button">Recorded</button>
-          <button class="filter-tab" data-status="SCHEDULED" type="button">Scheduled</button>
-          <button class="filter-tab" data-status="RECORDING" type="button">Recording now</button>
+        <div class="toolbar-row">
+          <div class="filter-tabs" role="tablist" aria-label="Filter recordings">
+            <button class="filter-tab is-active" data-status="all" type="button">All</button>
+            <button class="filter-tab" data-status="RECORDED" type="button">Recorded</button>
+            <button class="filter-tab" data-status="SCHEDULED" type="button">Scheduled</button>
+            <button class="filter-tab" data-status="RECORDING" type="button">Recording now</button>
+          </div>
+          <select id="recordings-sort" class="sort-select" aria-label="Sort recordings">
+            <option value="date-desc">Newest first</option>
+            <option value="date-asc">Oldest first</option>
+            <option value="size-desc">Largest first</option>
+            <option value="size-asc">Smallest first</option>
+          </select>
         </div>
       </div>
 

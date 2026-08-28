@@ -5,6 +5,7 @@ const state = {
   recordings: [],
   statusFilter: "all",
   searchTerm: "",
+  sortBy: "date-desc",
 };
 
 const els = {
@@ -18,6 +19,7 @@ const els = {
   recordingsList: document.getElementById("recordings-list"),
   search: document.getElementById("recordings-search"),
   filterTabs: document.querySelectorAll(".filter-tab"),
+  sortSelect: document.getElementById("recordings-sort"),
   refreshBtn: document.getElementById("refresh-recordings"),
   openSettings: document.getElementById("open-settings"),
   closeSettings: document.getElementById("close-settings"),
@@ -146,6 +148,10 @@ function bindRecordingsToolbar() {
       loadRecordings();
     });
   });
+  els.sortSelect.addEventListener("change", (e) => {
+    state.sortBy = e.target.value;
+    renderRecordings();
+  });
 }
 
 async function loadRecordings() {
@@ -165,6 +171,7 @@ function renderRecordings() {
   const items = state.recordings.filter(
     (r) => !term || (r.title || "").toLowerCase().includes(term) || (r.channel || "").toLowerCase().includes(term)
   );
+  sortRecordings(items, state.sortBy);
 
   if (items.length === 0) {
     els.recordingsList.innerHTML = `<p class="empty-state">Nothing here.</p>`;
@@ -175,6 +182,16 @@ function renderRecordings() {
 
   els.recordingsList.querySelectorAll("[data-delete]").forEach((btn) => {
     btn.addEventListener("click", () => handleDelete(btn.dataset.delete, btn.dataset.title));
+  });
+}
+
+function sortRecordings(items, sortBy) {
+  const [key, dir] = sortBy.split("-");
+  const sign = dir === "asc" ? 1 : -1;
+  items.sort((a, b) => {
+    const av = key === "size" ? a.sizeKB || 0 : a.startTime || 0;
+    const bv = key === "size" ? b.sizeKB || 0 : b.startTime || 0;
+    return (av - bv) * sign;
   });
 }
 
@@ -196,6 +213,7 @@ function recordingCardHtml(r) {
         <div class="recording-meta">
           <span>${escapeHtml(r.channel || "")}</span>
           <span>${when}</span>
+          ${r.sizeKB ? `<span>${r.sizeEstimated ? "~" : ""}${formatSize(r.sizeKB)}</span>` : ""}
         </div>
         ${r.synopsis ? `<p class="recording-synopsis">${escapeHtml(r.synopsis)}</p>` : ""}
       </div>
@@ -300,6 +318,12 @@ function formatWhen(start, end) {
   if (!end) return `${dateStr}, ${timeStr}`;
   const mins = Math.max(0, Math.round((end - start) / 60000));
   return `${dateStr}, ${timeStr} · ${mins} min`;
+}
+
+function formatSize(kb) {
+  const gb = kb / (1024 * 1024);
+  if (gb >= 1) return `${gb.toFixed(1)} GB`;
+  return `${Math.round(kb / 1024)} MB`;
 }
 
 function escapeHtml(str) {

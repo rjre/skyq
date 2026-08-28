@@ -447,10 +447,28 @@ input:focus-visible,
   font-size: 0.88rem;
 }
 
+.toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
 .filter-tabs {
   display: flex;
   gap: 0.4rem;
   flex-wrap: wrap;
+}
+
+.sort-select {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  padding: 0.35rem 0.6rem;
+  font-size: 0.78rem;
+  cursor: pointer;
 }
 
 .filter-tab {
