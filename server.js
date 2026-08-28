@@ -1,0 +1,159 @@
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const express = require("express");
+const { SkyQ, SkyQError, BUTTONS } = require("./lib/skyq");
+const { discover } = require("./lib/discover");
+
+const DATA_DIR = path.join(__dirname, "data");
+const CONFIG_PATH = path.join(DATA_DIR, "config.json");
+const PORT = process.env.PORT || 4200;
+
+function loadConfig() {
+  try {
+    return JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+function saveConfig(config) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2));
+}
+
+let config = loadConfig();
+
+function getClient() {
+  if (!config.host) return null;
+  return new SkyQ({ host: config.host });
+}
+
+function handle(res, err) {
+  if (err instanceof SkyQError) {
+    const statusByCode = { NO_HOST: 400, BAD_BUTTON: 400, TIMEOUT: 503, UNREACHABLE: 503, BAD_STATUS: 502 };
+    res.status(statusByCode[err.code] || 500).json({ error: err.message, code: err.code });
+    return;
+  }
+  console.error(err);
+  res.status(500).json({ error: "Unexpected server error", code: "INTERNAL" });
+}
+
+const app = express();
+app.use(express.json());
+app.use(express.static(path.join(__dirname, "public")));
+
+app.get("/api/config", (req, res) => {
+  res.json({ host: config.host || null });
+});
+
+app.post("/api/config", (req, res) => {
+  const { host } = req.body || {};
+  if (!host || typeof host !== "string") {
+    return res.status(400).json({ error: "A box IP address is required", code: "BAD_HOST" });
+  }
+  config = { ...config, host: host.trim() };
+  saveConfig(config);
+  res.json({ host: config.host });
+});
+
+app.post("/api/discover", async (req, res) => {
+  try {
+    const found = await discover();
+    res.json({ candidates: found });
+  } catch (err) {
+    handle(res, err);
+  }
+});
+
+app.get("/api/status", async (req, res) => {
+  const client = getClient();
+  if (!client) return res.status(400).json({ error: "No box configured yet", code: "NO_HOST" });
+
+  const [system, quota, activeApp] = await Promise.all([
+    client.getSystemInformation().catch(() => null),
+    client.getQuota().catch(() => null),
+    client.getActiveApp().catch(() => null),
+  ]);
+
+  res.json({
+    host: config.host,
+    online: Boolean(system),
+    system: system
+      ? {
+          model: system.hardwareModel || null,
+          manufacturer: system.manufacturer || null,
+          uptimeSeconds: system.systemUptime ?? null,
+          hdrCapable: Boolean(system.hdrCapable),
+          uhdCapable: Boolean(system.uhdCapable),
+        }
+      : null,
+    quota,
+    activeApp,
+  });
+});
+
+app.get("/api/recordings", async (req, res) => {
+  const client = getClient();
+  if (!client) return res.status(400).json({ error: "No box configured yet", code: "NO_HOST" });
+  try {
+    const status = typeof req.query.status === "string" ? req.query.status : "all";
+    const recordings = await client.getRecordings({ status });
+    res.json({ recordings });
+  } catch (err) {
+    handle(res, err);
+  }
+});
+
+app.post("/api/recordings/:pvrid/delete", async (req, res) => {
+  const client = getClient();
+  if (!client) return res.status(400).json({ error: "No box configured yet", code: "NO_HOST" });
+  try {
+    const ok = await client.deleteRecording(req.params.pvrid);
+    res.json({ ok });
+  } catch (err) {
+    handle(res, err);
+  }
+});
+
+app.post("/api/recordings/:pvrid/undelete", async (req, res) => {
+  const client = getClient();
+  if (!client) return res.status(400).json({ error: "No box configured yet", code: "NO_HOST" });
+  try {
+    const ok = await client.undeleteRecording(req.params.pvrid);
+    res.json({ ok });
+  } catch (err) {
+    handle(res, err);
+  }
+});
+
+app.post("/api/recordings/:pvrid/erase", async (req, res) => {
+  const client = getClient();
+  if (!client) return res.status(400).json({ error: "No box configured yet", code: "NO_HOST" });
+  try {
+    const ok = await client.eraseRecording(req.params.pvrid);
+    res.json({ ok });
+  } catch (err) {
+    handle(res, err);
+  }
+});
+
+app.get("/api/remote/buttons", (req, res) => {
+  res.json({ buttons: Object.keys(BUTTONS) });
+});
+
+app.post("/api/remote/:button", async (req, res) => {
+  const client = getClient();
+  if (!client) return res.status(400).json({ error: "No box configured yet", code: "NO_HOST" });
+  try {
+    await client.press(req.params.button);
+    res.json({ ok: true });
+  } catch (err) {
+    handle(res, err);
+  }
+});
+
+app.listen(PORT, () => {
+  console.log(`Sky Q dashboard running at http://localhost:${PORT}`);
+});

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sky Q &middot; Control Room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+  rel="stylesheet"
+/>
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-eyebrow">On&nbsp;Premises</span>
+      <h1 class="brand-mark">Sky<span class="brand-mark-accent">Q</span> Control Room</h1>
+    </div>
+
+    <div class="status-strip" id="status-strip">
+      <button class="tally" id="tally" type="button" aria-label="Connection status" disabled>
+        <span class="tally-dot" id="tally-dot"></span>
+        <span id="tally-label">Not connected</span>
+      </button>
+
+      <div class="meter" id="storage-meter" hidden>
+        <div class="meter-labels">
+          <span>Storage</span>
+          <span id="storage-value">&mdash;</span>
+        </div>
+        <div class="meter-track"><div class="meter-fill" id="storage-fill"></div></div>
+      </div>
+
+      <div class="now-playing" id="now-playing" hidden>
+        <span class="now-playing-eyebrow">Now on screen</span>
+        <span id="now-playing-value">&mdash;</span>
+      </div>
+
+      <button class="btn btn-ghost" id="open-settings" type="button">Settings</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel remote-panel" aria-label="Remote control">
+      <div class="panel-head">
+        <h2>Remote</h2>
+        <span class="signal-bar" aria-hidden="true"></span>
+      </div>
+
+      <div class="remote-grid">
+        <div class="remote-row remote-row-power">
+          <button class="key key-power" data-button="power" title="Power">&#9099;</button>
+          <button class="key key-text" data-button="tvguide" title="TV Guide">Guide</button>
+          <button class="key key-text" data-button="home" title="Home">Home</button>
+        </div>
+
+        <div class="dpad" role="group" aria-label="Navigation">
+          <button class="key dpad-up" data-button="up" title="Up">&#9650;</button>
+          <button class="key dpad-left" data-button="left" title="Left">&#9664;</button>
+          <button class="key dpad-select" data-button="select" title="Select">OK</button>
+          <button class="key dpad-right" data-button="right" title="Right">&#9654;</button>
+          <button class="key dpad-down" data-button="down" title="Down">&#9660;</button>
+        </div>
+
+        <div class="remote-row">
+          <button class="key key-text" data-button="backup" title="Back">Back</button>
+          <button class="key key-text" data-button="dismiss" title="Dismiss">Dismiss</button>
+          <button class="key key-text" data-button="search" title="Search">Search</button>
+        </div>
+
+        <div class="remote-row remote-row-transport">
+          <button class="key key-icon" data-button="rewind" title="Rewind">&#9198;</button>
+          <button class="key key-icon" data-button="play" title="Play">&#9654;</button>
+          <button class="key key-icon" data-button="pause" title="Pause">&#10073;&#10073;</button>
+          <button class="key key-icon" data-button="fastforward" title="Fast forward">&#9199;</button>
+          <button class="key key-icon" data-button="stop" title="Stop">&#9632;</button>
+        </div>
+
+        <div class="remote-row remote-row-record">
+          <button class="key key-record" data-button="record" title="Record">&#9679; Record</button>
+          <div class="channel-nudge">
+            <button class="key key-text" data-button="channelup" title="Channel up">CH +</button>
+            <button class="key key-text" data-button="channeldown" title="Channel down">CH &minus;</button>
+          </div>
+        </div>
+
+        <div class="remote-row remote-row-colors">
+          <button class="key key-color key-color-red" data-button="red" title="Red"></button>
+          <button class="key key-color key-color-green" data-button="green" title="Green"></button>
+          <button class="key key-color key-color-yellow" data-button="yellow" title="Yellow"></button>
+          <button class="key key-color key-color-blue" data-button="blue" title="Blue"></button>
+        </div>
+
+        <details class="keypad-disclosure">
+          <summary>Number pad</summary>
+          <div class="keypad-grid">
+            <button class="key" data-button="1">1</button>
+            <button class="key" data-button="2">2</button>
+            <button class="key" data-button="3">3</button>
+            <button class="key" data-button="4">4</button>
+            <button class="key" data-button="5">5</button>
+            <button class="key" data-button="6">6</button>
+            <button class="key" data-button="7">7</button>
+            <button class="key" data-button="8">8</button>
+            <button class="key" data-button="9">9</button>
+            <button class="key" data-button="i" title="Info">i</button>
+            <button class="key" data-button="0">0</button>
+            <button class="key" data-button="boxoffice" title="Box Office">BO</button>
+          </div>
+        </details>
+      </div>
+    </aside>
+
+    <section class="panel recordings-panel" aria-label="Recordings">
+      <div class="panel-head">
+        <h2>Recordings</h2>
+        <span class="signal-bar" aria-hidden="true"></span>
+        <button class="btn btn-ghost btn-small" id="refresh-recordings" type="button">Refresh</button>
+      </div>
+
+      <div class="recordings-toolbar">
+        <input type="search" id="recordings-search" placeholder="Search recordings&hellip;" />
+        <div class="filter-tabs" role="tablist" aria-label="Filter recordings">
+          <button class="filter-tab is-active" data-status="all" type="button">All</button>
+          <button class="filter-tab" data-status="RECORDED" type="button">Recorded</button>
+          <button class="filter-tab" data-status="SCHEDULED" type="button">Scheduled</button>
+          <button class="filter-tab" data-status="RECORDING" type="button">Recording now</button>
+        </div>
+      </div>
+
+      <div id="recordings-list" class="recordings-list">
+        <p class="empty-state">Connect your box in Settings to see recordings.</p>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="settings-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="panel-head">
+        <h2 id="settings-title">Settings</h2>
+        <span class="signal-bar" aria-hidden="true"></span>
+      </div>
+      <label class="field">
+        <span>Box IP address</span>
+        <input type="text" id="host-input" placeholder="e.g. 192.168.1.42" />
+      </label>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="discover-btn" type="button">Auto-discover on network</button>
+        <button class="btn btn-primary" id="save-host-btn" type="button">Save</button>
+      </div>
+      <p id="discover-status" class="hint" aria-live="polite"></p>
+      <ul id="discover-results" class="discover-results"></ul>
+      <button class="btn btn-ghost" id="close-settings" type="button">Close</button>
+    </div>
+  </div>
+
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
