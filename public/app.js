@@ -6,6 +6,8 @@ const state = {
   statusFilter: "all",
   searchTerm: "",
   sortBy: "date-desc",
+  selected: new Set(),
+  reconcileTimer: null,
 };
 
 const els = {
@@ -21,6 +23,11 @@ const els = {
   filterTabs: document.querySelectorAll(".filter-tab"),
   sortSelect: document.getElementById("recordings-sort"),
   refreshBtn: document.getElementById("refresh-recordings"),
+  selectAllCheckbox: document.getElementById("select-all-checkbox"),
+  bulkBar: document.getElementById("bulk-bar"),
+  bulkCount: document.getElementById("bulk-count"),
+  bulkClearBtn: document.getElementById("bulk-clear"),
+  bulkDeleteBtn: document.getElementById("bulk-delete"),
   openSettings: document.getElementById("open-settings"),
   closeSettings: document.getElementById("close-settings"),
   settingsBackdrop: document.getElementById("settings-backdrop"),
@@ -152,37 +159,95 @@ function bindRecordingsToolbar() {
     state.sortBy = e.target.value;
     renderRecordings();
   });
+  els.selectAllCheckbox.addEventListener("change", (e) => {
+    const visible = visibleRecordings().filter((r) => r.status !== "SCHEDULED");
+    if (e.target.checked) {
+      visible.forEach((r) => state.selected.add(r.pvrid));
+    } else {
+      visible.forEach((r) => state.selected.delete(r.pvrid));
+    }
+    renderRecordings();
+  });
+  els.bulkClearBtn.addEventListener("click", () => {
+    state.selected.clear();
+    renderRecordings();
+  });
+  els.bulkDeleteBtn.addEventListener("click", handleBulkDelete);
+}
+
+function visibleRecordings() {
+  const term = state.searchTerm;
+  const items = state.recordings.filter(
+    (r) => !term || (r.title || "").toLowerCase().includes(term) || (r.channel || "").toLowerCase().includes(term)
+  );
+  sortRecordings(items, state.sortBy);
+  return items;
 }
 
 async function loadRecordings() {
   if (!state.host) return;
+  clearTimeout(state.reconcileTimer);
   els.recordingsList.innerHTML = `<p class="empty-state">Loading&hellip;</p>`;
   try {
     const { recordings } = await api(`/api/recordings?status=${state.statusFilter}`);
     state.recordings = recordings;
+    const validIds = new Set(recordings.map((r) => r.pvrid));
+    state.selected.forEach((id) => {
+      if (!validIds.has(id)) state.selected.delete(id);
+    });
     renderRecordings();
   } catch (err) {
     els.recordingsList.innerHTML = `<p class="empty-state">${escapeHtml(err.message)}</p>`;
   }
 }
 
+function scheduleReconcile() {
+  clearTimeout(state.reconcileTimer);
+  state.reconcileTimer = setTimeout(loadRecordings, 4000);
+}
+
+function removeRecordingsLocally(pvrids) {
+  const idSet = new Set(pvrids);
+  state.recordings = state.recordings.filter((r) => !idSet.has(r.pvrid));
+  idSet.forEach((id) => state.selected.delete(id));
+  renderRecordings();
+}
+
 function renderRecordings() {
-  const term = state.searchTerm;
-  const items = state.recordings.filter(
-    (r) => !term || (r.title || "").toLowerCase().includes(term) || (r.channel || "").toLowerCase().includes(term)
-  );
-  sortRecordings(items, state.sortBy);
+  const items = visibleRecordings();
 
   if (items.length === 0) {
     els.recordingsList.innerHTML = `<p class="empty-state">Nothing here.</p>`;
-    return;
+  } else {
+    els.recordingsList.innerHTML = items.map(recordingCardHtml).join("");
+
+    els.recordingsList.querySelectorAll("[data-delete]").forEach((btn) => {
+      btn.addEventListener("click", () => handleDelete(btn.dataset.delete, btn.dataset.title));
+    });
+    els.recordingsList.querySelectorAll("[data-select]").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        if (cb.checked) state.selected.add(cb.dataset.select);
+        else state.selected.delete(cb.dataset.select);
+        updateBulkBar();
+        syncSelectAllCheckbox(items);
+      });
+    });
   }
 
-  els.recordingsList.innerHTML = items.map(recordingCardHtml).join("");
+  updateBulkBar();
+  syncSelectAllCheckbox(items);
+}
 
-  els.recordingsList.querySelectorAll("[data-delete]").forEach((btn) => {
-    btn.addEventListener("click", () => handleDelete(btn.dataset.delete, btn.dataset.title));
-  });
+function syncSelectAllCheckbox(items) {
+  const selectable = items.filter((r) => r.status !== "SCHEDULED");
+  els.selectAllCheckbox.checked =
+    selectable.length > 0 && selectable.every((r) => state.selected.has(r.pvrid));
+}
+
+function updateBulkBar() {
+  const n = state.selected.size;
+  els.bulkBar.hidden = n === 0;
+  els.bulkCount.textContent = `${n} selected`;
 }
 
 function sortRecordings(items, sortBy) {
@@ -204,6 +269,13 @@ function recordingCardHtml(r) {
 
   return `
     <article class="recording-card">
+      ${
+        canDelete
+          ? `<label class="recording-select">
+              <input type="checkbox" data-select="${escapeHtml(r.pvrid)}" ${state.selected.has(r.pvrid) ? "checked" : ""} />
+            </label>`
+          : ""
+      }
       <div class="recording-main">
         <div class="recording-title-row">
           <span class="recording-title">${escapeHtml(r.title || "Untitled")}</span>
@@ -233,10 +305,38 @@ async function handleDelete(pvrid, title) {
   try {
     await api(`/api/recordings/${encodeURIComponent(pvrid)}/delete`, { method: "POST" });
     toast(`Deleted "${title}"`);
-    loadRecordings();
+    removeRecordingsLocally([pvrid]);
+    scheduleReconcile();
   } catch (err) {
     toast(err.message, true);
   }
+}
+
+async function handleBulkDelete() {
+  const ids = Array.from(state.selected);
+  if (ids.length === 0) return;
+  if (!confirm(`Delete ${ids.length} recording${ids.length === 1 ? "" : "s"}? This moves them to the box's recycle bin.`)) {
+    return;
+  }
+
+  els.bulkDeleteBtn.disabled = true;
+  const results = await Promise.allSettled(
+    ids.map((id) => api(`/api/recordings/${encodeURIComponent(id)}/delete`, { method: "POST" }))
+  );
+  els.bulkDeleteBtn.disabled = false;
+
+  const succeeded = ids.filter((_, i) => results[i].status === "fulfilled");
+  const failed = ids.length - succeeded.length;
+
+  if (succeeded.length) {
+    removeRecordingsLocally(succeeded);
+    toast(`Deleted ${succeeded.length} recording${succeeded.length === 1 ? "" : "s"}`);
+  }
+  if (failed) {
+    toast(`${failed} recording${failed === 1 ? "" : "s"} failed to delete`, true);
+  }
+
+  scheduleReconcile();
 }
 
 /* ---------- Settings ---------- */

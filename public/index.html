@@ -136,6 +136,18 @@
             <option value="size-asc">Smallest first</option>
           </select>
         </div>
+        <label class="select-all-label">
+          <input type="checkbox" id="select-all-checkbox" />
+          Select all
+        </label>
+      </div>
+
+      <div class="bulk-bar" id="bulk-bar" hidden>
+        <span id="bulk-count">0 selected</span>
+        <div class="bulk-actions">
+          <button class="btn btn-ghost btn-small" id="bulk-clear" type="button">Clear</button>
+          <button class="btn btn-primary btn-small" id="bulk-delete" type="button">Delete selected</button>
+        </div>
       </div>
 
       <div id="recordings-list" class="recordings-list">

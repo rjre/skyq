@@ -154,6 +154,15 @@ app.post("/api/remote/:button", async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, "0.0.0.0", () => {
+  const nets = require("node:os").networkInterfaces();
+  const lanIps = Object.values(nets)
+    .flat()
+    .filter((net) => net.family === "IPv4" && !net.internal)
+    .map((net) => net.address);
+
   console.log(`Sky Q dashboard running at http://localhost:${PORT}`);
+  for (const ip of lanIps) {
+    console.log(`  also available at http://${ip}:${PORT}`);
+  }
 });
