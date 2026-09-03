@@ -1,0 +1,16 @@
+[Unit]
+Description=Sky Q Control Room dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=richard
+Group=richard
+WorkingDirectory=/home/richard/skyq
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
