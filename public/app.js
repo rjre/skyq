@@ -30,6 +30,7 @@ const els = {
   bulkDeleteBtn: document.getElementById("bulk-delete"),
   openSettings: document.getElementById("open-settings"),
   closeSettings: document.getElementById("close-settings"),
+  closeSettingsIcon: document.getElementById("close-settings-icon"),
   settingsBackdrop: document.getElementById("settings-backdrop"),
   hostInput: document.getElementById("host-input"),
   saveHostBtn: document.getElementById("save-host-btn"),
@@ -45,6 +46,7 @@ async function init() {
   bindRemote();
   bindRecordingsToolbar();
   bindSettings();
+  bindKeyboardShortcuts();
 
   const config = await api("/api/config");
   state.host = config.host;
@@ -130,13 +132,75 @@ function bindRemote() {
   });
 }
 
+function flashKey(button) {
+  const btn = document.querySelector(`.key[data-button="${button}"]`);
+  if (!btn) return;
+  btn.classList.add("is-pressed");
+  setTimeout(() => btn.classList.remove("is-pressed"), 150);
+}
+
 async function pressButton(button) {
   if (!state.host) return openSettings();
+  flashKey(button);
   try {
     await api(`/api/remote/${encodeURIComponent(button)}`, { method: "POST" });
   } catch (err) {
     toast(err.message, true);
   }
+}
+
+/* ---------- Keyboard shortcuts ---------- */
+
+const KEY_SHORTCUTS = {
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  Enter: "select",
+  Backspace: "backup",
+  " ": "pause",
+  p: "play",
+  s: "stop",
+  r: "record",
+  f: "fastforward",
+  j: "rewind",
+  g: "tvguide",
+  h: "home",
+  "/": "search",
+  i: "i",
+  "+": "channelup",
+  "=": "channelup",
+  "-": "channeldown",
+};
+
+function isTypingTarget(el) {
+  return el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT");
+}
+
+function bindKeyboardShortcuts() {
+  document.addEventListener("keydown", (e) => {
+    if (!els.settingsBackdrop.hidden) return; // modal has its own handler
+    if (isTypingTarget(document.activeElement)) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+
+    if (e.key === "Escape") {
+      e.preventDefault();
+      pressButton("dismiss");
+      return;
+    }
+
+    if (/^[0-9]$/.test(e.key)) {
+      e.preventDefault();
+      pressButton(e.key);
+      return;
+    }
+
+    const button = KEY_SHORTCUTS[e.key];
+    if (button) {
+      e.preventDefault();
+      pressButton(button);
+    }
+  });
 }
 
 /* ---------- Recordings ---------- */
@@ -341,22 +405,61 @@ async function handleBulkDelete() {
 
 /* ---------- Settings ---------- */
 
+let lastFocusedBeforeModal = null;
+
 function bindSettings() {
   els.openSettings.addEventListener("click", openSettings);
   els.closeSettings.addEventListener("click", closeSettings);
+  els.closeSettingsIcon.addEventListener("click", closeSettings);
   els.settingsBackdrop.addEventListener("click", (e) => {
     if (e.target === els.settingsBackdrop) closeSettings();
+  });
+  els.settingsBackdrop.addEventListener("keydown", handleModalKeydown);
+  els.hostInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      saveHost();
+    }
   });
   els.saveHostBtn.addEventListener("click", saveHost);
   els.discoverBtn.addEventListener("click", runDiscover);
 }
 
+function handleModalKeydown(e) {
+  if (e.key === "Escape") {
+    e.preventDefault();
+    closeSettings();
+    return;
+  }
+  if (e.key !== "Tab") return;
+
+  const focusable = Array.from(
+    els.settingsBackdrop.querySelectorAll("button, input, [href], select, textarea, [tabindex]:not([tabindex='-1'])")
+  ).filter((el) => !el.disabled && el.offsetParent !== null);
+  if (focusable.length === 0) return;
+
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
 function openSettings() {
+  lastFocusedBeforeModal = document.activeElement;
   els.settingsBackdrop.hidden = false;
+  els.hostInput.focus();
 }
 
 function closeSettings() {
   els.settingsBackdrop.hidden = true;
+  if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === "function") {
+    lastFocusedBeforeModal.focus();
+  }
 }
 
 async function saveHost() {
