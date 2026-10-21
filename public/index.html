@@ -142,6 +142,7 @@
             <button class="filter-tab is-active" data-status="all" type="button">All</button>
             <button class="filter-tab" data-status="RECORDED" type="button">Recorded</button>
             <button class="filter-tab" data-status="RECORDING" type="button">Recording now</button>
+            <button class="filter-tab" data-status="deleted" type="button">Recycle bin</button>
           </div>
           <select id="recordings-sort" class="sort-select" aria-label="Sort recordings">
             <option value="date-desc">Newest first</option>
@@ -150,7 +151,7 @@
             <option value="size-asc">Smallest first</option>
           </select>
         </div>
-        <label class="select-all-label">
+        <label class="select-all-label" id="select-all-label">
           <input type="checkbox" id="select-all-checkbox" />
           Select all
         </label>

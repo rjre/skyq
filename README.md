@@ -32,8 +32,40 @@ Settings → Setup → About).
   colour keys, numeric keypad) sent straight to the box.
 - **Recordings** — browse, search, and filter what's recorded, scheduled, or
   currently recording, with storage usage shown in the header. Deleting moves
-  a recording to the box's own recycle bin (recoverable from the box itself
-  until it's purged), matching how the Sky Q UI's delete works.
+  a recording to the box's own recycle bin, matching how the Sky Q UI's delete
+  works. The **Recycle bin** tab lists deleted recordings with **Restore** and
+  **Erase now** (permanent; click twice to confirm).
+- **Auto-rediscovery** — if the box stops answering (e.g. its DHCP address
+  changed), the server rescans your subnet (sized from the interface netmask,
+  never wider than a /22, private ranges only) at most once every 10 minutes
+  and switches to the box if exactly one is found. Set `AUTO_REDISCOVER=off`
+  to disable, or `REDISCOVER_INTERVAL_MINUTES` to change the rate limit.
+- **Alerts (optional)** — set `NTFY_TOPIC` (and `NTFY_URL` for a self-hosted
+  [ntfy](https://ntfy.sh) server, `NTFY_TOKEN` if it needs auth) to get a push
+  when storage reaches `ALERT_QUOTA_PERCENT` (default 90) or a new recording
+  fails. Checked every `ALERT_INTERVAL_MINUTES` (default 15).
+
+## API callers and CSRF
+
+State-changing requests (`POST` etc.) are rejected unless their `Origin` /
+`Referer` matches the dashboard's own host, or — for scripts that send neither,
+such as curl or Home Assistant — they include an `X-Requested-With` header:
+
+```
+curl -X POST -H 'X-Requested-With: curl' http://<dashboard>:4200/api/remote/pause
+```
+
+The box address saved in Settings must be a private IPv4 address
+(10.x, 172.16–31.x or 192.168.x).
+
+## Tests
+
+```
+npm test
+```
+
+Uses `node:test` with local fakes only (a stub REST server and a fake RCU
+socket on 127.0.0.1); nothing talks to a real box or scans the network.
 
 ## Notes
 

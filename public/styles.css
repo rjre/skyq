@@ -673,6 +673,26 @@ input:focus-visible,
   color: var(--rec);
 }
 
+.icon-btn-restore:hover {
+  border-color: var(--live);
+  color: var(--live);
+}
+
+.icon-btn.is-armed {
+  border-color: var(--rec);
+  background: var(--rec);
+  color: #fff;
+}
+
+.icon-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.recording-deleted {
+  color: var(--rec);
+}
+
 .recording-select {
   display: flex;
   align-items: center;

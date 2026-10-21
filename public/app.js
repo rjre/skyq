@@ -24,6 +24,7 @@ const els = {
   sortSelect: document.getElementById("recordings-sort"),
   refreshBtn: document.getElementById("refresh-recordings"),
   selectAllCheckbox: document.getElementById("select-all-checkbox"),
+  selectAllLabel: document.getElementById("select-all-label"),
   bulkBar: document.getElementById("bulk-bar"),
   bulkCount: document.getElementById("bulk-count"),
   bulkClearBtn: document.getElementById("bulk-clear"),
@@ -63,8 +64,11 @@ async function init() {
 
 /* ---------- API helper ---------- */
 
-async function api(path, options) {
-  const res = await fetch(path, options);
+// Every request carries X-Requested-With so the server's CSRF guard can tell
+// it apart from a cross-site form post.
+async function api(path, options = {}) {
+  const headers = { "X-Requested-With": "skyq-dashboard", ...(options.headers || {}) };
+  const res = await fetch(path, { ...options, headers });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(body.error || `Request failed (${res.status})`);
@@ -216,6 +220,7 @@ function bindRecordingsToolbar() {
       els.filterTabs.forEach((t) => t.classList.remove("is-active"));
       tab.classList.add("is-active");
       state.statusFilter = tab.dataset.status;
+      state.selected.clear();
       loadRecordings();
     });
   });
@@ -224,7 +229,7 @@ function bindRecordingsToolbar() {
     renderRecordings();
   });
   els.selectAllCheckbox.addEventListener("change", (e) => {
-    const visible = visibleRecordings().filter((r) => r.status !== "SCHEDULED");
+    const visible = visibleRecordings().filter(isSelectable);
     if (e.target.checked) {
       visible.forEach((r) => state.selected.add(r.pvrid));
     } else {
@@ -288,6 +293,12 @@ function renderRecordings() {
     els.recordingsList.querySelectorAll("[data-delete]").forEach((btn) => {
       btn.addEventListener("click", () => handleDelete(btn.dataset.delete, btn.dataset.title));
     });
+    els.recordingsList.querySelectorAll("[data-restore]").forEach((btn) => {
+      btn.addEventListener("click", () => handleRestore(btn, btn.dataset.restore, btn.dataset.title));
+    });
+    els.recordingsList.querySelectorAll("[data-erase]").forEach((btn) => {
+      btn.addEventListener("click", () => handleErase(btn, btn.dataset.erase, btn.dataset.title));
+    });
     els.recordingsList.querySelectorAll("[data-select]").forEach((cb) => {
       cb.addEventListener("change", () => {
         if (cb.checked) state.selected.add(cb.dataset.select);
@@ -298,12 +309,21 @@ function renderRecordings() {
     });
   }
 
+  els.selectAllLabel.hidden = isRecycleBin();
   updateBulkBar();
   syncSelectAllCheckbox(items);
 }
 
+function isRecycleBin() {
+  return state.statusFilter === "deleted";
+}
+
+function isSelectable(r) {
+  return r.status !== "SCHEDULED" && !r.deleteTime;
+}
+
 function syncSelectAllCheckbox(items) {
-  const selectable = items.filter((r) => r.status !== "SCHEDULED");
+  const selectable = items.filter(isSelectable);
   els.selectAllCheckbox.checked =
     selectable.length > 0 && selectable.every((r) => state.selected.has(r.pvrid));
 }
@@ -329,7 +349,9 @@ function recordingCardHtml(r) {
     r.status === "RECORDING" ? "status-recording" : r.status === "SCHEDULED" ? "status-scheduled" : "";
   const episode = r.season && r.episode ? `S${pad(r.season)}E${pad(r.episode)}` : "";
   const when = formatWhen(r.startTime, r.endTime);
-  const canDelete = r.status !== "SCHEDULED";
+  const inBin = Boolean(r.deleteTime);
+  const canDelete = isSelectable(r);
+  const title = escapeHtml(r.title || "this recording");
 
   return `
     <article class="recording-card">
@@ -350,13 +372,20 @@ function recordingCardHtml(r) {
           <span>${escapeHtml(r.channel || "")}</span>
           <span>${when}</span>
           ${r.sizeKB ? `<span>${r.sizeEstimated ? "~" : ""}${formatSize(r.sizeKB)}</span>` : ""}
+          ${inBin ? `<span class="recording-deleted">Deleted ${formatWhen(r.deleteTime)}</span>` : ""}
         </div>
         ${r.synopsis ? `<p class="recording-synopsis">${escapeHtml(r.synopsis)}</p>` : ""}
       </div>
       <div class="recording-actions">
         ${
           canDelete
-            ? `<button class="icon-btn" data-delete="${escapeHtml(r.pvrid)}" data-title="${escapeHtml(r.title || "this recording")}">Delete</button>`
+            ? `<button class="icon-btn" data-delete="${escapeHtml(r.pvrid)}" data-title="${title}">Delete</button>`
+            : ""
+        }
+        ${
+          inBin
+            ? `<button class="icon-btn icon-btn-restore" data-restore="${escapeHtml(r.pvrid)}" data-title="${title}">Restore</button>
+               <button class="icon-btn" data-erase="${escapeHtml(r.pvrid)}" data-title="${title}">Erase now</button>`
             : ""
         }
       </div>
@@ -372,6 +401,49 @@ async function handleDelete(pvrid, title) {
     removeRecordingsLocally([pvrid]);
     scheduleReconcile();
   } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function handleRestore(btn, pvrid, title) {
+  btn.disabled = true;
+  try {
+    await api(`/api/recordings/${encodeURIComponent(pvrid)}/undelete`, { method: "POST" });
+    toast(`Restored "${title}"`);
+    removeRecordingsLocally([pvrid]);
+    scheduleReconcile();
+  } catch (err) {
+    btn.disabled = false;
+    toast(err.message, true);
+  }
+}
+
+// Erasing is permanent, so the first click only arms the button; a second
+// click within a few seconds actually erases.
+async function handleErase(btn, pvrid, title) {
+  if (btn.dataset.armed !== "1") {
+    btn.dataset.armed = "1";
+    btn.classList.add("is-armed");
+    btn.textContent = "Confirm erase";
+    btn.setAttribute("aria-label", `Click again to permanently erase "${title}"`);
+    btn.armTimer = setTimeout(() => {
+      btn.dataset.armed = "";
+      btn.classList.remove("is-armed");
+      btn.textContent = "Erase now";
+      btn.removeAttribute("aria-label");
+    }, 4000);
+    return;
+  }
+
+  clearTimeout(btn.armTimer);
+  btn.disabled = true;
+  try {
+    await api(`/api/recordings/${encodeURIComponent(pvrid)}/erase`, { method: "POST" });
+    toast(`Erased "${title}"`);
+    removeRecordingsLocally([pvrid]);
+    scheduleReconcile();
+  } catch (err) {
+    btn.disabled = false;
     toast(err.message, true);
   }
 }

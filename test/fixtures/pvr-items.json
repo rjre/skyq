@@ -1,0 +1,8 @@
+[
+  { "pvrid": "P1", "t": "News at Ten", "cn": "BBC One", "status": "RECORDED", "st": 1700000000, "ast": 1700000030, "finald": 1800, "finalsz": 1048576 },
+  { "pvrid": "P2", "t": "Live Match", "cn": "Sky Sports", "status": "RECORDING", "st": 1700100000, "ast": 1700100060, "schd": 7200, "fr": "N/A", "predictedsz": 4194304 },
+  { "pvrid": "P3", "t": "Future Film", "cn": "Sky Cinema", "status": "SCHEDULED", "st": 1800000000, "schd": 6000 },
+  { "pvrid": "P4", "t": "Old Doc", "cn": "BBC Two", "status": "RECORDED", "st": 1690000000, "ast": 1690000000, "finald": 3600, "finalsz": 2097152, "del": 1700500000 },
+  { "pvrid": "P5", "t": "Broken Show", "cn": "ITV1", "status": "FAILED", "st": 1700200000, "schd": 3600, "fr": "Signal loss" },
+  { "pvrid": "P6", "t": "Cancelled Thing", "cn": "Channel 4", "status": "SCHEDULED", "st": 1800100000, "schd": 1800, "del": 1700600000 }
+]
