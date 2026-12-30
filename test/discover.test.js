@@ -130,3 +130,22 @@ test("auto-rediscover shares one in-flight run", async () => {
   assert.equal(await b, "192.168.1.3");
   assert.equal(runs, 1);
 });
+
+test("auto-rediscover never swaps the main box for a saved box or a Mini", async () => {
+  const run = async (found) => {
+    let picked = null;
+    const trigger = createAutoRediscover({
+      discover: async () => found,
+      getHost: () => "192.168.1.50",
+      getOtherHosts: () => ["192.168.1.51"],
+      onFound: (ip) => (picked = ip),
+    });
+    await trigger();
+    return picked;
+  };
+  const saved = { ip: "192.168.1.51" };
+  const movedMini = { ip: "192.168.1.60", mini: true };
+  assert.equal(await run([saved]), null);
+  assert.equal(await run([movedMini]), null);
+  assert.equal(await run([saved, movedMini, { ip: "192.168.1.70", mini: false }]), "192.168.1.70");
+});

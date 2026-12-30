@@ -210,21 +210,6 @@ h2 {
   transition: width 0.4s ease;
 }
 
-.now-playing {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  font-size: 0.85rem;
-}
-
-.now-playing-eyebrow {
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
-
 /* ---------- Buttons ---------- */
 
 .btn {
@@ -318,6 +303,73 @@ input:focus-visible,
   flex: 1;
   height: 1px;
   background: linear-gradient(90deg, var(--border), transparent);
+}
+
+/* ---------- Now watching ---------- */
+
+.watching-panel {
+  grid-column: 1 / -1;
+}
+
+.watching-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 0.75rem;
+}
+
+.watching-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.8rem 0.9rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.watching-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+
+.watching-state {
+  flex-shrink: 0;
+}
+
+.watching-state.is-live {
+  color: var(--live);
+}
+
+.watching-state.is-recording,
+.watching-state.is-app {
+  color: var(--accent-strong);
+}
+
+.watching-title {
+  margin: 0.3rem 0 0;
+  font-weight: 600;
+}
+
+.watching-title.is-quiet {
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+.watching-detail {
+  margin: 0.1rem 0 0;
+  font-size: 0.82rem;
+  color: var(--text-dim);
+}
+
+.watching-card .meter-track {
+  margin-top: 0.6rem;
+  height: 4px;
+  background: var(--surface-3);
 }
 
 /* ---------- Remote ---------- */
@@ -767,6 +819,8 @@ input:focus-visible,
   padding: 1.25rem;
   width: 100%;
   max-width: 420px;
+  max-height: 100%;
+  overflow-y: auto;
 }
 
 .modal-close-icon {
@@ -805,6 +859,36 @@ input:focus-visible,
   padding: 0.6rem 0.75rem;
   color: var(--text);
   font-size: 0.9rem;
+}
+
+.other-boxes {
+  border: none;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  min-width: 0;
+}
+
+.other-boxes legend {
+  padding: 0;
+  margin-bottom: 0.4rem;
+  font-size: 0.82rem;
+  color: var(--text-dim);
+}
+
+.box-row {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.box-row input {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.6rem;
+  font-size: 0.85rem;
 }
 
 .modal-actions {

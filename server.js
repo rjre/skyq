@@ -7,6 +7,7 @@ const { SkyQ, SkyQError, BUTTONS } = require("./lib/skyq");
 const { discover: discoverBoxes, createAutoRediscover } = require("./lib/discover");
 const { isPrivateIPv4 } = require("./lib/ip");
 const { sameOriginGuard } = require("./lib/security");
+const { createWatcher } = require("./lib/watching");
 const { alertConfigFromEnv, startAlerts } = require("./lib/alerts");
 
 const DATA_DIR = path.join(__dirname, "data");
@@ -26,6 +27,18 @@ function saveConfig(config) {
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2));
 }
 
+const MAX_NAME_LENGTH = 40;
+const MAX_BOXES = 10;
+
+// All configured boxes, main box first. The main box stays in `config.host`;
+// extra boxes (e.g. Minis) are `config.boxes`: [{ name, host }].
+function listBoxes(config) {
+  const extras = (config.boxes || []).map((b) => ({ ...b, main: false }));
+  return config.host ? [{ name: config.name || "Main box", host: config.host, main: true }, ...extras] : extras;
+}
+
+const cleanName = (name) => (typeof name === "string" ? name.trim().slice(0, MAX_NAME_LENGTH) : "");
+
 // Builds the Express app. Dependencies are injectable so tests can run it
 // against an in-memory config and a stubbed Sky Q client.
 function createApp({
@@ -34,6 +47,7 @@ function createApp({
   makeClient = (host) => new SkyQ({ host }),
   discover = discoverBoxes,
   onUnreachable = () => {},
+  watcher = createWatcher(),
 }) {
   function getClient() {
     const config = getConfig();
@@ -62,11 +76,12 @@ function createApp({
   app.use(express.static(path.join(__dirname, "public")));
 
   app.get("/api/config", (req, res) => {
-    res.json({ host: getConfig().host || null });
+    const { host, name, boxes } = getConfig();
+    res.json({ host: host || null, name: name || "", boxes: boxes || [] });
   });
 
   app.post("/api/config", (req, res) => {
-    const { host } = req.body || {};
+    const { host, name, boxes } = req.body || {};
     if (!host || typeof host !== "string") {
       return res.status(400).json({ error: "A box IP address is required", code: "BAD_HOST" });
     }
@@ -77,8 +92,32 @@ function createApp({
         code: "BAD_HOST",
       });
     }
-    setConfig({ ...getConfig(), host: trimmed });
-    res.json({ host: trimmed });
+
+    // `name` and `boxes` are optional; leaving them out keeps what's saved.
+    const next = { ...getConfig(), host: trimmed };
+    if (name !== undefined) next.name = cleanName(name);
+    if (boxes !== undefined) {
+      if (!Array.isArray(boxes) || boxes.length > MAX_BOXES) {
+        return res.status(400).json({ error: `Other boxes must be a list of up to ${MAX_BOXES}`, code: "BAD_BOXES" });
+      }
+      next.boxes = boxes.map((b) => {
+        const boxHost = b && typeof b.host === "string" ? b.host.trim() : "";
+        return { name: cleanName(b && b.name) || boxHost, host: boxHost };
+      });
+      const bad = next.boxes.find((b) => !isPrivateIPv4(b.host));
+      if (bad) {
+        return res.status(400).json({
+          error: `"${bad.host}" is not a private IPv4 address (10.x, 172.16-31.x or 192.168.x)`,
+          code: "BAD_BOXES",
+        });
+      }
+    }
+    const hosts = listBoxes(next).map((b) => b.host);
+    if (new Set(hosts).size !== hosts.length) {
+      return res.status(400).json({ error: "Each box needs a different IP address", code: "BAD_BOXES" });
+    }
+    setConfig(next);
+    res.json({ host: next.host, name: next.name || "", boxes: next.boxes || [] });
   });
 
   app.post("/api/discover", async (req, res) => {
@@ -118,6 +157,17 @@ function createApp({
       quota,
       activeApp,
     });
+  });
+
+  app.get("/api/watching", async (req, res) => {
+    const config = getConfig();
+    const boxes = await Promise.all(
+      listBoxes(config).map(async (box) => ({
+        ...box,
+        ...(await watcher.lookup(box.host, { recordingsHost: config.host })),
+      }))
+    );
+    res.json({ boxes });
   });
 
   app.get("/api/recordings", async (req, res) => {
@@ -191,10 +241,12 @@ function main() {
     saveConfig(config);
   };
 
-  const autoRediscover = /^(0|off|false|no)$/i.test(process.env.AUTO_REDISCOVER || "")
+  const isOff = (value) => /^(0|off|false|no)$/i.test(value || "");
+  const autoRediscover = isOff(process.env.AUTO_REDISCOVER)
     ? () => {}
     : createAutoRediscover({
         getHost: () => config.host,
+        getOtherHosts: () => (config.boxes || []).map((b) => b.host),
         onFound: (ip) => {
           console.log(`Box no longer answering at ${config.host}; found it at ${ip}, updating config`);
           setConfig({ ...config, host: ip });
@@ -202,7 +254,12 @@ function main() {
         minIntervalMs: (Number(process.env.REDISCOVER_INTERVAL_MINUTES) || 10) * 60 * 1000,
       });
 
-  const app = createApp({ getConfig, setConfig, onUnreachable: () => autoRediscover() });
+  const app = createApp({
+    getConfig,
+    setConfig,
+    onUnreachable: () => autoRediscover(),
+    watcher: createWatcher({ epgEnabled: !isOff(process.env.EPG_LOOKUP) }),
+  });
 
   const alertCfg = alertConfigFromEnv();
   if (alertCfg) {

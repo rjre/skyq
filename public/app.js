@@ -16,8 +16,8 @@ const els = {
   storageMeter: document.getElementById("storage-meter"),
   storageFill: document.getElementById("storage-fill"),
   storageValue: document.getElementById("storage-value"),
-  nowPlaying: document.getElementById("now-playing"),
-  nowPlayingValue: document.getElementById("now-playing-value"),
+  watchingPanel: document.getElementById("watching-panel"),
+  watchingList: document.getElementById("watching-list"),
   recordingsList: document.getElementById("recordings-list"),
   search: document.getElementById("recordings-search"),
   filterTabs: document.querySelectorAll(".filter-tab"),
@@ -33,6 +33,9 @@ const els = {
   closeSettings: document.getElementById("close-settings"),
   closeSettingsIcon: document.getElementById("close-settings-icon"),
   settingsBackdrop: document.getElementById("settings-backdrop"),
+  nameInput: document.getElementById("name-input"),
+  otherBoxes: document.getElementById("other-boxes"),
+  addBoxBtn: document.getElementById("add-box-btn"),
   hostInput: document.getElementById("host-input"),
   saveHostBtn: document.getElementById("save-host-btn"),
   discoverBtn: document.getElementById("discover-btn"),
@@ -51,15 +54,22 @@ async function init() {
 
   const config = await api("/api/config");
   state.host = config.host;
+  fillSettings(config);
   if (!state.host) {
     openSettings();
   } else {
-    els.hostInput.value = state.host;
     refreshStatus();
+    refreshWatching();
     loadRecordings();
   }
 
   setInterval(refreshStatus, 8000);
+  setInterval(() => {
+    if (!document.hidden) refreshWatching();
+  }, 15000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshWatching();
+  });
 }
 
 /* ---------- API helper ---------- */
@@ -115,17 +125,67 @@ function renderStatus(status) {
     els.storageMeter.hidden = true;
   }
 
-  if (status.activeApp) {
-    els.nowPlaying.hidden = false;
-    els.nowPlayingValue.textContent = status.activeApp;
-  } else {
-    els.nowPlaying.hidden = true;
-  }
-
   const isRecording = state.recordings.some((r) => r.status === "RECORDING");
   if (isRecording && status.online) {
     els.tallyDot.classList.add("is-recording");
   }
+}
+
+/* ---------- Now watching ---------- */
+
+const WATCHING_LABELS = {
+  live: "Live TV",
+  recording: "Recording",
+  app: "App",
+  standby: "Standby",
+  offline: "Offline",
+};
+
+const WATCHING_MESSAGES = {
+  standby: "In standby",
+  idle: "Nothing playing",
+  offline: "Box isn't responding",
+  unavailable: "On, but this box doesn't share what it's playing",
+};
+
+async function refreshWatching() {
+  if (!state.host) return;
+  try {
+    const { boxes } = await api("/api/watching");
+    els.watchingList.innerHTML = boxes.map(renderWatchingCard).join("");
+  } catch {
+    els.watchingList.innerHTML = `<li class="empty-state">Couldn't check what's playing. Trying again shortly.</li>`;
+  }
+  els.watchingPanel.hidden = false;
+}
+
+function renderWatchingCard(box) {
+  const quiet = WATCHING_MESSAGES[box.state];
+  const channel = [box.channelNumber, box.channel].filter(Boolean).join(" ");
+  const title = quiet || box.title || channel || "Title not available";
+  const episode = [box.season && `S${box.season}`, box.episode && `E${box.episode}`].filter(Boolean).join(" ");
+  const time = (ms) => new Date(ms).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const showTimes = box.state === "live" && box.startTime && box.endTime;
+  const details = [
+    title === channel ? "" : channel,
+    episode,
+    showTimes ? `${time(box.startTime)} to ${time(box.endTime)}` : "",
+  ].filter(Boolean);
+  const label = [WATCHING_LABELS[box.state], box.paused && "paused"].filter(Boolean).join(", ");
+  const progress = showTimes
+    ? Math.min(100, Math.max(0, ((Date.now() - box.startTime) / (box.endTime - box.startTime)) * 100))
+    : null;
+
+  return `
+    <li class="watching-card">
+      <div class="watching-head">
+        <span>${escapeHtml(box.name)}</span>
+        <span class="watching-state is-${escapeHtml(box.state)}">${escapeHtml(label)}</span>
+      </div>
+      <p class="watching-title${quiet ? " is-quiet" : ""}">${escapeHtml(title)}</p>
+      ${details.length ? `<p class="watching-detail">${escapeHtml(details.join(" · "))}</p>` : ""}
+      ${progress === null ? "" : `<div class="meter-track"><div class="meter-fill" style="width:${progress.toFixed(1)}%"></div></div>`}
+    </li>`;
 }
 
 /* ---------- Remote ---------- */
@@ -493,6 +553,7 @@ function bindSettings() {
       saveHost();
     }
   });
+  els.addBoxBtn.addEventListener("click", () => addBoxRow().querySelector("input").focus());
   els.saveHostBtn.addEventListener("click", saveHost);
   els.discoverBtn.addEventListener("click", runDiscover);
 }
@@ -534,19 +595,54 @@ function closeSettings() {
   }
 }
 
+function fillSettings({ host, name, boxes }) {
+  els.hostInput.value = host || "";
+  els.nameInput.value = name || "";
+  els.otherBoxes.innerHTML = "";
+  boxes.forEach((box) => addBoxRow(box));
+}
+
+function addBoxRow({ name = "", host = "" } = {}) {
+  const row = document.createElement("div");
+  row.className = "box-row";
+  row.innerHTML = `
+    <input type="text" class="box-name" placeholder="Name" aria-label="Box name" maxlength="40" autocomplete="off" />
+    <input type="text" class="box-host" placeholder="IP address" aria-label="Box IP address" inputmode="decimal" autocomplete="off" />
+    <button class="btn btn-ghost btn-small" type="button">Remove</button>`;
+  row.querySelector(".box-name").value = name;
+  row.querySelector(".box-host").value = host;
+  row.querySelector("button").addEventListener("click", () => {
+    row.remove();
+    els.addBoxBtn.focus();
+  });
+  els.otherBoxes.appendChild(row);
+  return row;
+}
+
+function readBoxRows() {
+  return Array.from(els.otherBoxes.querySelectorAll(".box-row"))
+    .map((row) => ({
+      name: row.querySelector(".box-name").value.trim(),
+      host: row.querySelector(".box-host").value.trim(),
+    }))
+    .filter((box) => box.name || box.host);
+}
+
 async function saveHost() {
   const host = els.hostInput.value.trim();
   if (!host) return;
   try {
-    await api("/api/config", {
+    const saved = await api("/api/config", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ host }),
+      body: JSON.stringify({ host, name: els.nameInput.value, boxes: readBoxRows() }),
     });
-    state.host = host;
+    state.host = saved.host;
+    fillSettings(saved);
     closeSettings();
-    toast(`Connected to ${host}`);
+    toast("Settings saved");
     refreshStatus();
+    refreshWatching();
     loadRecordings();
   } catch (err) {
     toast(err.message, true);
@@ -564,11 +660,15 @@ async function runDiscover() {
     } else {
       els.discoverStatus.textContent = `Found ${candidates.length} box${candidates.length === 1 ? "" : "es"}.`;
       els.discoverResults.innerHTML = candidates
-        .map((c) => `<li><button data-ip="${escapeHtml(c.ip)}">${escapeHtml(c.ip)} — ${escapeHtml(c.model)}</button></li>`)
+        .map((c) =>
+            `<li><button type="button" data-ip="${escapeHtml(c.ip)}" data-mini="${Boolean(c.mini)}">${escapeHtml(c.ip)} — ${escapeHtml(c.model)}${c.mini ? " (Mini)" : ""}</button></li>`)
         .join("");
       els.discoverResults.querySelectorAll("button").forEach((btn) => {
         btn.addEventListener("click", () => {
-          els.hostInput.value = btn.dataset.ip;
+          const { ip, mini } = btn.dataset;
+          if (els.hostInput.value.trim() === ip || readBoxRows().some((b) => b.host === ip)) return;
+          if (mini === "true") addBoxRow({ host: ip }).querySelector("input").focus();
+          else els.hostInput.value = ip;
         });
       });
     }

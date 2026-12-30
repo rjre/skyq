@@ -41,16 +41,19 @@
         <div class="meter-track"><div class="meter-fill" id="storage-fill"></div></div>
       </div>
 
-      <div class="now-playing" id="now-playing" hidden>
-        <span class="now-playing-eyebrow">Now on screen</span>
-        <span id="now-playing-value">&mdash;</span>
-      </div>
-
       <button class="btn btn-ghost" id="open-settings" type="button">Settings</button>
     </div>
   </header>
 
   <main class="layout">
+    <section class="panel watching-panel" id="watching-panel" aria-label="Now watching" hidden>
+      <div class="panel-head">
+        <h2>Now watching</h2>
+        <span class="signal-bar" aria-hidden="true"></span>
+      </div>
+      <ul class="watching-list" id="watching-list"></ul>
+    </section>
+
     <aside class="panel remote-panel" aria-label="Remote control">
       <div class="panel-head">
         <h2>Remote</h2>
@@ -179,7 +182,11 @@
         <span class="signal-bar" aria-hidden="true"></span>
       </div>
       <label class="field">
-        <span>Box IP address</span>
+        <span>Main box name</span>
+        <input type="text" id="name-input" placeholder="e.g. Living room" maxlength="40" autocomplete="off" />
+      </label>
+      <label class="field">
+        <span>Main box IP address</span>
         <input
           type="text"
           id="host-input"
@@ -188,6 +195,11 @@
           autocomplete="off"
         />
       </label>
+      <fieldset class="other-boxes">
+        <legend>Other boxes, such as Sky Q Minis</legend>
+        <div id="other-boxes"></div>
+        <button class="btn btn-ghost btn-small" id="add-box-btn" type="button">Add a box</button>
+      </fieldset>
       <div class="modal-actions">
         <button class="btn btn-ghost" id="discover-btn" type="button">Auto-discover on network</button>
         <button class="btn btn-primary" id="save-host-btn" type="button">Save</button>

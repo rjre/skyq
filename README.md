@@ -3,13 +3,17 @@
 A small local dashboard for controlling a Sky Q box and managing its recordings,
 running as a Node.js server on your own network.
 
-It talks directly to two unofficial, reverse-engineered interfaces the box
+It talks directly to three unofficial, reverse-engineered interfaces the box
 exposes on your LAN — there's no cloud account or official API involved:
 
 - **`http://<box-ip>:9006/as/...`** — a JSON REST API used for system info,
   storage quota, and the PVR (recordings) list/delete.
 - **TCP port `49160`** — the "RCU over IP" protocol used to simulate physical
   remote-control button presses.
+- **TCP port `49153`** — a UPnP service (`SkyPlay`) that reports what the box
+  is playing.
+
+Programme titles for live TV are looked up online: see **Now watching** below.
 
 Because it needs to reach a device on your home network, this runs as a local
 app rather than a hosted web page.
@@ -30,6 +34,18 @@ Settings → Setup → About).
 
 - **Remote control** — the full button set (navigation, transport, channel,
   colour keys, numeric keypad) sent straight to the box.
+- **Now watching** — a card per box showing the live channel and programme, the
+  recording, or the app on screen. Add Sky Q Minis under **Settings → Other
+  boxes**; the remote, recordings and alerts keep using the main box.
+  - Programme titles come from Sky's online TV guide
+    (`atlantis.epgsky.com`, UK listings), which is sent the channel's ID and the
+    date. Set `EPG_LOOKUP=off` to stop that and show the channel name only.
+  - Apps show the app's name, not what's playing inside it.
+  - If live TV has been rewound, the card shows what's being broadcast now.
+  - Some main-box firmware is reported to block port 49153. The card then says
+    the box doesn't share what it's playing.
+  - Auto-rediscovery only follows the main box, so give Minis a fixed address
+    (DHCP reservation) in your router.
 - **Recordings** — browse, search, and filter what's recorded, scheduled, or
   currently recording, with storage usage shown in the header. Deleting moves
   a recording to the box's own recycle bin, matching how the Sky Q UI's delete

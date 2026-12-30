@@ -34,6 +34,7 @@ async function startApp(t, opts = {}) {
     makeClient: () => makeStubClient(calls, opts),
     discover: async () => [],
     onUnreachable: () => unreachableCount++,
+    watcher: { lookup: async (host, o) => ({ state: "idle", askedFor: [host, o.recordingsHost] }) },
   });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
@@ -196,4 +197,39 @@ test("UNREACHABLE errors trigger the rediscovery hook", async (t) => {
   const press = await request(s.port, "POST", "/api/remote/up", { headers: { "X-Requested-With": "test" } });
   assert.equal(press.status, 503);
   assert.equal(s.unreachableCount(), 2);
+});
+
+/* ---------- Multiple boxes ---------- */
+
+test("extra boxes are saved, kept on host-only updates, and listed by /api/watching", async (t) => {
+  const s = await startApp(t);
+  const post = (body) => request(s.port, "POST", "/api/config", { headers: { "X-Requested-With": "test" }, body });
+
+  const boxes = [{ name: " Bedroom ", host: "192.168.1.51" }];
+  assert.equal((await post({ host: "192.168.1.50", name: "Lounge", boxes })).status, 200);
+  assert.equal((await post({ host: "192.168.1.52" })).status, 200);
+  assert.deepEqual(s.getConfig(), {
+    host: "192.168.1.52",
+    name: "Lounge",
+    boxes: [{ name: "Bedroom", host: "192.168.1.51" }],
+  });
+
+  const { body } = await request(s.port, "GET", "/api/watching");
+  assert.deepEqual(body.boxes, [
+    { name: "Lounge", host: "192.168.1.52", main: true, state: "idle", askedFor: ["192.168.1.52", "192.168.1.52"] },
+    { name: "Bedroom", host: "192.168.1.51", main: false, state: "idle", askedFor: ["192.168.1.51", "192.168.1.52"] },
+  ]);
+});
+
+test("bad or duplicate extra boxes are rejected without saving", async (t) => {
+  const s = await startApp(t);
+  for (const boxes of ["x", [null], [{ host: "8.8.8.8" }], [{ host: "192.168.1.50" }]]) {
+    const r = await request(s.port, "POST", "/api/config", {
+      headers: { "X-Requested-With": "test" },
+      body: { host: "192.168.1.50", boxes },
+    });
+    assert.equal(r.status, 400, JSON.stringify(boxes));
+    assert.equal(r.body.code, "BAD_BOXES");
+  }
+  assert.deepEqual(s.getConfig(), { host: "192.168.1.50" });
 });
