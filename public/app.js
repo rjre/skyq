@@ -180,7 +180,7 @@ function renderWatchingCard(box) {
   return `
     <li class="watching-card">
       <div class="watching-head">
-        <span>${escapeHtml(box.name)}</span>
+        <span>${escapeHtml(box.name)}${box.name === box.host ? "" : ` <span class="watching-host">${escapeHtml(box.host)}</span>`}</span>
         <span class="watching-state is-${escapeHtml(box.state)}">${escapeHtml(label)}</span>
       </div>
       <p class="watching-title${quiet ? " is-quiet" : ""}">${escapeHtml(title)}</p>
