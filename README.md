@@ -25,18 +25,23 @@ npm install
 npm start
 ```
 
-Then open `http://localhost:4200`. On first run, use **Settings** to enter
-your box's IP address (or click **Auto-discover** to scan your local subnet
-for it — your box's IP is also visible in the Sky Q on-screen menu under
-Settings → Setup → About).
+Then open `http://localhost:4200`. On first run it scans your network
+and adds every box it finds. If that fails, enter your main box's IP address in
+**Settings** (it's shown in the Sky Q on-screen menu under Settings → Setup →
+About).
 
 ## What it can do
 
 - **Remote control** — the full button set (navigation, transport, channel,
   colour keys, numeric keypad) sent straight to the box.
+- **Autoscan** — one click scans the network and saves every box it finds. Names
+  you've set are kept, even if a box's address changed, and boxes that don't
+  answer stay listed. It also runs by itself the first time you open the
+  dashboard.
 - **Now watching** — a card per box showing the live channel and programme, the
-  recording, or the app on screen. Add Sky Q Minis under **Settings → Other
-  boxes**; the remote, recordings and alerts keep using the main box.
+  recording, or the app on screen. **Autoscan** adds Sky Q Minis, and you can
+  name them under **Settings → Other boxes**. The remote, recordings and alerts
+  keep using the main box.
   - Programme titles come from Sky's online TV guide
     (`atlantis.epgsky.com`, UK listings), which is sent the channel's ID and the
     date. Set `EPG_LOOKUP=off` to stop that and show the channel name only.
@@ -44,8 +49,8 @@ Settings → Setup → About).
   - If live TV has been rewound, the card shows what's being broadcast now.
   - Some main-box firmware is reported to block port 49153. The card then says
     the box doesn't share what it's playing.
-  - Auto-rediscovery only follows the main box, so give Minis a fixed address
-    (DHCP reservation) in your router.
+  - Auto-rediscovery only follows the main box. If a Mini's address changes,
+    click **Autoscan** to pick it up.
 - **Recordings** — browse, search, and filter what's recorded, scheduled, or
   currently recording, with storage usage shown in the header. Deleting moves
   a recording to the box's own recycle bin, matching how the Sky Q UI's delete

@@ -32,7 +32,7 @@ async function startApp(t, opts = {}) {
     getConfig: () => config,
     setConfig: (c) => (config = c),
     makeClient: () => makeStubClient(calls, opts),
-    discover: async () => [],
+    discover: async () => opts.found || [],
     onUnreachable: () => unreachableCount++,
     watcher: { lookup: async (host, o) => ({ state: "idle", askedFor: [host, o.recordingsHost] }) },
   });
@@ -231,5 +231,39 @@ test("bad or duplicate extra boxes are rejected without saving", async (t) => {
     assert.equal(r.status, 400, JSON.stringify(boxes));
     assert.equal(r.body.code, "BAD_BOXES");
   }
+  assert.deepEqual(s.getConfig(), { host: "192.168.1.50" });
+});
+
+test("autoscan saves every box found, and later saves keep the device IDs", async (t) => {
+  const found = [
+    { ip: "192.168.1.50", id: "M", name: "Sky Q Box", mini: false },
+    { ip: "192.168.1.51", id: "A", name: "Sky Q Mini 1", mini: true },
+  ];
+  const s = await startApp(t, { found });
+  const headers = { "X-Requested-With": "test" };
+  const r = await request(s.port, "POST", "/api/autoscan", { headers });
+  assert.equal(r.status, 200);
+  const boxes = [{ name: "Sky Q Mini 1", host: "192.168.1.51" }];
+  assert.deepEqual(r.body, {
+    config: { host: "192.168.1.50", name: "", boxes },
+    found: 2,
+    added: ["Sky Q Mini 1"],
+    moved: [],
+    missing: [],
+  });
+
+  boxes[0].name = "Bedroom";
+  await request(s.port, "POST", "/api/config", { headers, body: { host: "192.168.1.50", boxes } });
+  assert.deepEqual(s.getConfig(), {
+    host: "192.168.1.50",
+    hostId: "M",
+    boxes: [{ name: "Bedroom", host: "192.168.1.51", id: "A" }],
+  });
+});
+
+test("autoscan that finds nothing leaves the config alone", async (t) => {
+  const s = await startApp(t);
+  const r = await request(s.port, "POST", "/api/autoscan", { headers: { "X-Requested-With": "test" } });
+  assert.equal(r.body.found, 0);
   assert.deepEqual(s.getConfig(), { host: "192.168.1.50" });
 });

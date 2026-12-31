@@ -5,6 +5,7 @@ const path = require("node:path");
 const express = require("express");
 const { SkyQ, SkyQError, BUTTONS } = require("./lib/skyq");
 const { discover: discoverBoxes, createAutoRediscover } = require("./lib/discover");
+const { mergeScan } = require("./lib/autoscan");
 const { isPrivateIPv4 } = require("./lib/ip");
 const { sameOriginGuard } = require("./lib/security");
 const { createWatcher } = require("./lib/watching");
@@ -33,9 +34,16 @@ const MAX_BOXES = 10;
 // All configured boxes, main box first. The main box stays in `config.host`;
 // extra boxes (e.g. Minis) are `config.boxes`: [{ name, host }].
 function listBoxes(config) {
-  const extras = (config.boxes || []).map((b) => ({ ...b, main: false }));
+  const extras = (config.boxes || []).map(({ name, host }) => ({ name, host, main: false }));
   return config.host ? [{ name: config.name || "Main box", host: config.host, main: true }, ...extras] : extras;
 }
+
+// What the browser sees of the config: device IDs stay on the server.
+const publicConfig = ({ host, name, boxes }) => ({
+  host: host || null,
+  name: name || "",
+  boxes: (boxes || []).map((b) => ({ name: b.name, host: b.host })),
+});
 
 const cleanName = (name) => (typeof name === "string" ? name.trim().slice(0, MAX_NAME_LENGTH) : "");
 
@@ -76,8 +84,7 @@ function createApp({
   app.use(express.static(path.join(__dirname, "public")));
 
   app.get("/api/config", (req, res) => {
-    const { host, name, boxes } = getConfig();
-    res.json({ host: host || null, name: name || "", boxes: boxes || [] });
+    res.json(publicConfig(getConfig()));
   });
 
   app.post("/api/config", (req, res) => {
@@ -94,7 +101,10 @@ function createApp({
     }
 
     // `name` and `boxes` are optional; leaving them out keeps what's saved.
-    const next = { ...getConfig(), host: trimmed };
+    // Device IDs belong to an address, so they survive only while it's unchanged.
+    const current = getConfig();
+    const next = { ...current, host: trimmed };
+    if (trimmed !== current.host) delete next.hostId;
     if (name !== undefined) next.name = cleanName(name);
     if (boxes !== undefined) {
       if (!Array.isArray(boxes) || boxes.length > MAX_BOXES) {
@@ -102,7 +112,8 @@ function createApp({
       }
       next.boxes = boxes.map((b) => {
         const boxHost = b && typeof b.host === "string" ? b.host.trim() : "";
-        return { name: cleanName(b && b.name) || boxHost, host: boxHost };
+        const known = (current.boxes || []).find((c) => c.host === boxHost);
+        return { name: cleanName(b && b.name) || boxHost, host: boxHost, ...(known && known.id ? { id: known.id } : {}) };
       });
       const bad = next.boxes.find((b) => !isPrivateIPv4(b.host));
       if (bad) {
@@ -117,13 +128,26 @@ function createApp({
       return res.status(400).json({ error: "Each box needs a different IP address", code: "BAD_BOXES" });
     }
     setConfig(next);
-    res.json({ host: next.host, name: next.name || "", boxes: next.boxes || [] });
+    res.json(publicConfig(next));
   });
 
   app.post("/api/discover", async (req, res) => {
     try {
       const found = await discover();
       res.json({ candidates: found });
+    } catch (err) {
+      handle(res, err);
+    }
+  });
+
+  // Scans the network and saves every box found, with no further input.
+  app.post("/api/autoscan", async (req, res) => {
+    try {
+      const found = (await discover()).filter((box) => isPrivateIPv4(box.ip));
+      // Read the config after the scan so edits made meanwhile aren't lost.
+      const { config, added, moved, missing } = mergeScan(getConfig(), found, { maxBoxes: MAX_BOXES });
+      if (found.length > 0 && config.host) setConfig(config);
+      res.json({ config: publicConfig(config), found: found.length, added, moved, missing });
     } catch (err) {
       handle(res, err);
     }

@@ -38,9 +38,7 @@ const els = {
   addBoxBtn: document.getElementById("add-box-btn"),
   hostInput: document.getElementById("host-input"),
   saveHostBtn: document.getElementById("save-host-btn"),
-  discoverBtn: document.getElementById("discover-btn"),
-  discoverStatus: document.getElementById("discover-status"),
-  discoverResults: document.getElementById("discover-results"),
+  autoscanBtn: document.getElementById("autoscan-btn"),
   toastRegion: document.getElementById("toast-region"),
 };
 
@@ -56,7 +54,10 @@ async function init() {
   state.host = config.host;
   fillSettings(config);
   if (!state.host) {
-    openSettings();
+    // First run: set everything up, and only ask for an address if that fails.
+    runAutoscan().then(() => {
+      if (!state.host) openSettings();
+    });
   } else {
     refreshStatus();
     refreshWatching();
@@ -555,7 +556,7 @@ function bindSettings() {
   });
   els.addBoxBtn.addEventListener("click", () => addBoxRow().querySelector("input").focus());
   els.saveHostBtn.addEventListener("click", saveHost);
-  els.discoverBtn.addEventListener("click", runDiscover);
+  els.autoscanBtn.addEventListener("click", runAutoscan);
 }
 
 function handleModalKeydown(e) {
@@ -649,33 +650,35 @@ async function saveHost() {
   }
 }
 
-async function runDiscover() {
-  els.discoverStatus.textContent = "Scanning your network… this can take a minute.";
-  els.discoverResults.innerHTML = "";
-  els.discoverBtn.disabled = true;
+// Finds every box on the network and saves them all in one go.
+async function runAutoscan() {
+  els.autoscanBtn.disabled = true;
+  els.autoscanBtn.textContent = "Scanning…";
   try {
-    const { candidates } = await api("/api/discover", { method: "POST" });
-    if (candidates.length === 0) {
-      els.discoverStatus.textContent = "No Sky Q box found. Make sure it's powered on and enter the IP manually.";
+    const { config, found, added, moved, missing } = await api("/api/autoscan", { method: "POST" });
+    if (found === 0) {
+      toast("No Sky Q boxes found. Check they're switched on.", true);
+    } else if (!config.host) {
+      toast("Found a Mini but not your main box. Check it's switched on.", true);
     } else {
-      els.discoverStatus.textContent = `Found ${candidates.length} box${candidates.length === 1 ? "" : "es"}.`;
-      els.discoverResults.innerHTML = candidates
-        .map((c) =>
-            `<li><button type="button" data-ip="${escapeHtml(c.ip)}" data-mini="${Boolean(c.mini)}">${escapeHtml(c.ip)} — ${escapeHtml(c.model)}${c.mini ? " (Mini)" : ""}</button></li>`)
-        .join("");
-      els.discoverResults.querySelectorAll("button").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const { ip, mini } = btn.dataset;
-          if (els.hostInput.value.trim() === ip || readBoxRows().some((b) => b.host === ip)) return;
-          if (mini === "true") addBoxRow({ host: ip }).querySelector("input").focus();
-          else els.hostInput.value = ip;
-        });
-      });
+      const parts = [`Found ${found} box${found === 1 ? "" : "es"}`];
+      if (added.length) parts.push(`${added.length} added`);
+      if (moved.length) parts.push(`${moved.length} updated to a new address`);
+      if (missing.length) parts.push(`no answer from ${missing.join(", ")}`);
+      toast(parts.join(" · "));
+    }
+    state.host = config.host;
+    fillSettings(config);
+    if (state.host) {
+      refreshStatus();
+      refreshWatching();
+      loadRecordings();
     }
   } catch (err) {
-    els.discoverStatus.textContent = err.message;
+    toast(err.message, true);
   } finally {
-    els.discoverBtn.disabled = false;
+    els.autoscanBtn.disabled = false;
+    els.autoscanBtn.textContent = "Autoscan";
   }
 }
 
